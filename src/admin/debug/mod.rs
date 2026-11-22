@@ -234,6 +234,19 @@ pub enum DebugCommand {
 		page: Option<usize>,
 	},
 
+	/// Lists the tracked forward extremities of a room
+	ListExtremities {
+		room_id: OwnedRoomId,
+	},
+
+	/// Recomputes forward extremities from the room's event graph.
+	/// Repairs stuck/forked tips where accepted events detached from
+	/// the tracked extremity set (events received OK but invisible to
+	/// fresh clients). Metadata-only; event data is untouched.
+	ForceExtremityRecompute {
+		room_id: OwnedRoomId,
+	},
+
 	/// Lists remote servers that are currently in a "backoff" state.
 	///
 	/// Servers in this list will not be contacted until the retry time elapses,

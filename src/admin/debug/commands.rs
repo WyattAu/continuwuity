@@ -1266,4 +1266,114 @@ impl crate::Context<'_> {
 
 		Ok(())
 	}
+
+	#[tracing::instrument(skip(self), level = "info")]
+		pub(super) async fn list_extremities(&self, room_id: OwnedRoomId) -> Result {
+			self.bail_restricted()?;
+
+			if !self
+				.services
+				.rooms
+				.state_cache
+				.server_in_room(&self.services.server.name, &room_id)
+				.await
+			{
+				return Err!(
+					"We are not participating in the room / we don't know about the room ID.",
+				);
+			}
+
+			let extremities: Vec<OwnedEventId> = self
+				.services
+				.rooms
+				.state
+				.get_forward_extremities(&room_id)
+				.collect()
+				.await;
+
+			let out = format!(
+				"{room_id} has {} tracked forward extremities:{}",
+				extremities.len(),
+				extremities
+					.iter()
+					.map(|event_id| format!("\n- {event_id}"))
+					.collect::<String>()
+			);
+			self.write_str(&out).await
+		}
+
+		/// Repair for stuck/forked tips: the tracked forward-extremity set
+		/// can detach from the true graph leaves (upstream issue #1844
+		/// class), leaving accepted events invisible to fresh clients.
+		/// Scans the room's full timeline, computes the true leaves
+		/// (events referenced by no prev_events), and adopts them.
+		/// Metadata-only: event data is untouched.
+		#[tracing::instrument(skip(self), level = "info")]
+		pub(super) async fn force_extremity_recompute(&self, room_id: OwnedRoomId) -> Result {
+			self.bail_restricted()?;
+
+			if !self
+				.services
+				.rooms
+				.state_cache
+				.server_in_room(&self.services.server.name, &room_id)
+				.await
+			{
+				return Err!(
+					"We are not participating in the room / we don't know about the room ID.",
+				);
+			}
+
+			let mut all: HashSet<OwnedEventId> = HashSet::new();
+			let mut referenced: HashSet<OwnedEventId> = HashSet::new();
+			let mut pdu_count: usize = 0;
+
+			let mut pdus = Box::pin(self.services.rooms.timeline.pdus(&room_id, None));
+			while let Some(item) = pdus.next().await {
+				let (_count, pdu) = item.map_err(|e| err!(Database("pdu iteration: {e}")))?;
+				pdu_count = pdu_count.saturating_add(1);
+				all.insert(pdu.event_id.clone());
+				for prev in &pdu.prev_events {
+					referenced.insert(prev.clone());
+				}
+			}
+
+			let leaves: Vec<OwnedEventId> = all
+				.iter()
+				.filter(|event_id| !referenced.contains(*event_id))
+				.cloned()
+				.collect();
+
+			let before: Vec<OwnedEventId> = self
+				.services
+				.rooms
+				.state
+				.get_forward_extremities(&room_id)
+				.collect()
+				.await;
+
+			let state_lock = self.services.rooms.state.mutex.lock(&room_id).await;
+			self.services
+				.rooms
+				.state
+				.set_forward_extremities(
+					&room_id,
+					leaves.iter().map(|event_id| &**event_id),
+					&state_lock,
+				)
+				.await;
+			drop(state_lock);
+
+			let out = format!(
+				"{room_id}: scanned {pdu_count} PDUs; tracked extremities {} -> true leaves {}:{}",
+				before.len(),
+				leaves.len(),
+				leaves
+					.iter()
+					.map(|event_id| format!("\n- {event_id}"))
+					.collect::<String>()
+			);
+			self.write_str(&out).await
+		}
+
 }
