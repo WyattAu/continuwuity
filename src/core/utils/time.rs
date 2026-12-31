@@ -24,7 +24,9 @@ pub fn linear_backoff(base: Duration, limit: Duration, attempt: u32) -> Duration
 
 /// Returns a saturated Unix-millisecond deadline after `duration`.
 #[must_use]
-pub fn millis_from_now(duration: Duration) -> u64 { add_millis(now_millis(), duration) }
+pub fn millis_from_now(duration: Duration) -> u64 {
+	add_millis(now_millis(), duration)
+}
 
 fn add_millis(now: u64, duration: Duration) -> u64 {
 	now.saturating_add(u64::try_from(duration.as_millis()).unwrap_or(u64::MAX))
@@ -57,19 +59,38 @@ pub fn parse_duration(duration: &str) -> Result<Duration> {
 
 #[must_use]
 pub fn rfc2822_from_seconds(epoch: i64) -> String {
-	use chrono::{DateTime, Utc};
+	use jiff::{Timestamp, fmt::rfc2822, tz::TimeZone};
 
-	DateTime::<Utc>::from_timestamp(epoch, 0)
-		.unwrap_or_default()
-		.to_rfc2822()
+	// Out-of-range epochs fall back to the Unix epoch, matching the
+	// chrono behaviour this replaced. jiff's RFC 2822 rendering is
+	// byte-identical to chrono's (single-digit day, "+0000" offset).
+	rfc2822::to_string(
+		&Timestamp::from_second(epoch)
+			.unwrap_or_default()
+			.to_zoned_datetime(TimeZone::UTC),
+	)
+	.unwrap_or_default()
 }
 
 #[must_use]
 pub fn format(ts: SystemTime, str: &str) -> String {
-	use chrono::{DateTime, Utc};
+	use jiff::{Timestamp, fmt::strtime, tz::Offset};
 
-	let dt: DateTime<Utc> = ts.into();
-	dt.format(str).to_string()
+	// chrono's `%+` is a chrono-specific extension (RFC 3339 with a
+	// numeric offset); jiff's strtime has no `%+` and would emit it
+	// literally. display_with_offset produces the identical string.
+	if str == "%+" {
+		return Timestamp::try_from(ts)
+			.unwrap_or_default()
+			.display_with_offset(Offset::UTC)
+			.to_string();
+	}
+
+	// Pre-epoch and out-of-range times fall back to the Unix epoch,
+	// matching chrono. Unknown strtime directives pass through
+	// literally; unformattable combinations yield an empty string,
+	// which never happens for the directives in use.
+	strtime::format(str, Timestamp::try_from(ts).unwrap_or_default()).unwrap_or_default()
 }
 
 #[must_use]
@@ -106,15 +127,18 @@ pub fn whole_and_frac(d: Duration) -> (Unit, f64) {
 	use Unit::*;
 
 	let whole = whole_unit(d);
-	(whole, match whole {
-		| Days(_) => (d.as_secs() % 86_400) as f64 / 86_400.0,
-		| Hours(_) => (d.as_secs() % 3_600) as f64 / 3_600.0,
-		| Mins(_) => (d.as_secs() % 60) as f64 / 60.0,
-		| Secs(_) => f64::from(d.subsec_millis()) / 1000.0,
-		| Millis(_) => f64::from(d.subsec_micros()) / 1000.0,
-		| Micros(_) => f64::from(d.subsec_nanos()) / 1000.0,
-		| Nanos(_) => 0.0,
-	})
+	(
+		whole,
+		match whole {
+			| Days(_) => (d.as_secs() % 86_400) as f64 / 86_400.0,
+			| Hours(_) => (d.as_secs() % 3_600) as f64 / 3_600.0,
+			| Mins(_) => (d.as_secs() % 60) as f64 / 60.0,
+			| Secs(_) => f64::from(d.subsec_millis()) / 1000.0,
+			| Millis(_) => f64::from(d.subsec_micros()) / 1000.0,
+			| Micros(_) => f64::from(d.subsec_nanos()) / 1000.0,
+			| Nanos(_) => 0.0,
+		},
+	)
 }
 
 /// Return the largest Unit which represents the duration. The value is
