@@ -99,7 +99,7 @@ pub fn memory_usage_stats() -> Option<[(&'static str, usize); 6]> {
 pub fn memory_usage_stats() -> Option<[(&'static str, usize); 6]> { None }
 
 pub fn memory_stats(opts: &str) -> Option<String> {
-	const MAX_LENGTH: usize = 1_048_576;
+	const MAX_LENGTH: usize = units::bytes::MIB as usize;
 
 	let mut str = String::new();
 	let opaque = std::ptr::from_mut(&mut str).cast::<c_void>();

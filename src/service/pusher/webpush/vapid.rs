@@ -12,8 +12,8 @@ use p256::{
 };
 use serde_json::json;
 
-const VAPID_TTL_SECS: u64 = 12 * 60 * 60;
-const VAPID_REFRESH_MARGIN_SECS: u64 = 60;
+const VAPID_TTL_SECS: u64 = 12 * units::time::SECS_PER_HOUR;
+const VAPID_REFRESH_MARGIN_SECS: u64 = units::time::SECS_PER_MINUTE;
 
 /// The server's VAPID keypair and cached authorization headers.
 pub(crate) struct Vapid {

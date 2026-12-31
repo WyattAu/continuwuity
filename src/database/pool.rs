@@ -69,7 +69,7 @@ const WORKER_LIMIT: (usize, usize) = (1, 1024);
 const QUEUE_LIMIT: (usize, usize) = (1, 4096);
 const BATCH_INLINE: usize = 1;
 
-const WORKER_STACK_SIZE: usize = 1_048_576;
+const WORKER_STACK_SIZE: usize = units::bytes::MIB as usize;
 const WORKER_NAME: &str = "conduwuit:db";
 
 impl Pool {

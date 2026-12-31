@@ -21,6 +21,9 @@ name = "conduwuit"
 version = "0.7.6"
 features = ["serde"]
 
+[workspace.dependencies.units-kit]
+version = "0.2"
+
 [workspace.dependencies.smallvec]
 version = "1.14.0"
 features = [

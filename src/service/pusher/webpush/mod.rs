@@ -29,7 +29,7 @@ use super::{Service, WEBPUSH_SCHEMES};
 
 const TTL: Duration = Duration::from_hours(48);
 
-const ACK_TOKEN_TTL_MS: u64 = 5 * 60 * 1000;
+const ACK_TOKEN_TTL_MS: u64 = 5 * units::time::SECS_PER_MINUTE * units::time::MILLIS_PER_SECOND;
 const ACK_TOKEN_LENGTH: usize = 32;
 
 pub(super) const MAX_DEFAULT_PAYLOAD: usize = 1024;
